@@ -1,6 +1,6 @@
 # Earmark
 
-Opens a PDF in the browser and reads it aloud, from 0.5 to 5 times normal speed. PDFs stay on your device and are never uploaded.
+Opens a PDF in the browser and reads it aloud, from 0.5 to 10 times normal speed. PDFs stay on your device and are never uploaded.
 
 It is a static site with no build step. Serve this folder with any web server, or publish it with GitHub Pages.
 

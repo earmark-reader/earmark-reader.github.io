@@ -467,22 +467,24 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 /* ---------- Speed ---------- */
 
+const SLOWEST = 0.5, FASTEST = 10;
+const along = (v) => ((v - SLOWEST) / (FASTEST - SLOWEST)) * 100 + '%';
 const trim = (n) => String(+n.toFixed(2));
-for (let v = 1; v <= 5; v++) {
+for (let v = 1; v <= FASTEST; v++) {
   const b = document.createElement('button');
   b.textContent = v + '×';
-  b.style.left = ((v - 0.5) / 4.5) * 100 + '%';
+  b.style.left = along(v);
   b.dataset.v = v;
   b.setAttribute('aria-label', `${v} times speed`);
   b.onclick = () => setSpeed(v);
   $('marks').append(b);
 }
 function setSpeed(v) {
-  settings.speed = Math.max(0.5, Math.min(5, Math.round(v * 20) / 20));
+  settings.speed = Math.max(SLOWEST, Math.min(FASTEST, Math.round(v * 20) / 20));
   $('speed').value = settings.speed;
   $('speed').setAttribute('aria-valuetext', `${trim(settings.speed)} times`);
   $('rate').textContent = trim(settings.speed) + '×';
-  $('ruler').style.setProperty('--p', ((settings.speed - 0.5) / 4.5) * 100 + '%');
+  $('ruler').style.setProperty('--p', along(settings.speed));
   for (const b of $('marks').children) b.setAttribute('aria-pressed', +b.dataset.v === settings.speed);
   saveSettings();
   if (player.on) player.engine.setSpeed();

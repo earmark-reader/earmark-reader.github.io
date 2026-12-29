@@ -1,4 +1,4 @@
-// Turns sentences into WAV clips, entirely on this device.
+// Turns sentences into sound, entirely on this device.
 import * as ort from './vendor/ort.wasm.min.mjs';
 import { createPiperPhonemize } from './vendor/piper_phonemize.mjs';
 
@@ -90,7 +90,33 @@ async function phonemize(text, retry = true) {
   }
 }
 
-function toWav(pcm, rate, tailSeconds) {
+// Shortens speech without raising its pitch: overlapping slices are taken further
+// apart than they're laid down, each nudged to line up with the one before (WSOLA).
+function shorten(x, factor, rate) {
+  const hop = Math.round(rate * 0.012), size = hop * 2, reach = Math.round(rate * 0.008);
+  const frames = Math.floor((x.length - size - reach) / (hop * factor));
+  if (factor === 1 || frames < 2) return x;
+  const win = Float32Array.from({ length: size }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * i) / hop));
+  const out = new Float32Array((frames + 1) * hop);
+  let at = 0;
+  for (let f = 0; f < frames; f++) {
+    if (f) {
+      const want = at + hop, near = Math.round(f * hop * factor); // want: what would follow on naturally
+      let best = -Infinity;
+      for (let s = Math.max(0, near - reach); s <= near + reach; s += 2) {
+        let dot = 0, power = 1e-6;
+        for (let i = 0; i < hop; i += 3) { const v = x[s + i]; dot += v * x[want + i]; power += v * v; }
+        const score = dot / Math.sqrt(power);
+        if (score > best) { best = score; at = s; }
+      }
+    }
+    for (let i = 0; i < size; i++) out[f * hop + i] += x[at + i] * (f || i >= hop ? win[i] : 1);
+  }
+  return out;
+}
+
+// Trims silence, evens out the volume and adds the pause that follows the sentence.
+function finish(pcm, rate, tailSeconds) {
   let a = 0, b = pcm.length - 1, peak = 0;
   while (a < b && Math.abs(pcm[a]) < 0.012) a++;
   while (b > a && Math.abs(pcm[b]) < 0.012) b--;
@@ -99,20 +125,12 @@ function toWav(pcm, rate, tailSeconds) {
   for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(pcm[i]));
   const gain = peak > 0.05 ? 0.9 / peak : 1;
   const n = b - a, tail = Math.round(rate * tailSeconds);
-  const buf = new ArrayBuffer(44 + (n + tail) * 2);
-  const v = new DataView(buf);
-  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, buf.byteLength - 8, true); str(8, 'WAVEfmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
-  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  str(36, 'data'); v.setUint32(40, (n + tail) * 2, true);
-  const out = new Int16Array(buf, 44);
+  const out = new Int16Array(n + tail);
   for (let i = 0; i < n; i++) out[i] = Math.max(-1, Math.min(1, pcm[a + i] * gain)) * 32767;
-  return { blob: new Blob([buf], { type: 'audio/wav' }), speech: n / rate, seconds: (n + tail) / rate };
+  return { pcm: out, rate, speech: n / rate, seconds: (n + tail) / rate };
 }
 
-async function speak({ text, base, tail }) {
+async function speak({ text, base, squeeze = 1, tail }) {
   const t0 = performance.now();
   const ids = await phonemize(text);
   const t1 = performance.now();
@@ -126,8 +144,8 @@ async function speak({ text, base, tail }) {
     scales: new ort.Tensor('float32', Float32Array.from([noise_scale, length_scale * pace, noise_w]), [3]),
   };
   const { output } = await session.run(feeds);
-  const wav = toWav(output.data, config.audio.sample_rate, tail);
-  return { ...wav, phonemizeMs: t1 - t0, totalMs: performance.now() - t0 };
+  const line = finish(shorten(output.data, squeeze, config.audio.sample_rate), config.audio.sample_rate, tail);
+  return { ...line, phonemizeMs: t1 - t0, totalMs: performance.now() - t0 };
 }
 
 let chain = Promise.resolve();

@@ -10,8 +10,23 @@ export const FAST = [
 // At higher speeds the voice itself talks faster, and playback makes up the rest.
 // That sounds clearer than stretching alone and leaves less audio to generate.
 const baseFor = (speed) => (speed < 0.9 ? 0.8 : speed < 1.25 ? 1 : speed < 2 ? 1.25 : 1.5);
+// Some browsers go silent when asked to stretch sound more than about 4 times, so
+// above 5x the clip is also shortened before it's played.
+const squeezeFor = (speed) => (speed > 5 ? 2 : 1);
 
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
+
+function toWav(parts, rate) {
+  const bytes = parts.reduce((n, p) => n + p.byteLength, 0);
+  const v = new DataView(new ArrayBuffer(44));
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, bytes, true);
+  return new Blob([v, ...parts], { type: 'audio/wav' });
+}
 
 class FastEngine {
   constructor(host) {
@@ -21,9 +36,12 @@ class FastEngine {
     this.els = [new Audio(), new Audio()];
     for (const el of this.els) {
       el.preservesPitch = el.webkitPreservesPitch = true;
+      el.addEventListener('timeupdate', () => el === this.el && this.follow());
       el.addEventListener('ended', () => el === this.el && this.clip && this.advance());
       el.addEventListener('error', () => el === this.el && this.clip && this.advance());
     }
+    // Sound carries on in a hidden tab, where timers slow down but timeupdate doesn't.
+    setInterval(() => this.clip && !this.paused && this.follow(), 40);
     this.queue = [];
     this.gen = 0;
     this.pace = 0; // seconds of speech made per second of work
@@ -72,7 +90,7 @@ class FastEngine {
     this.pump();
   }
   get buffered() { // seconds of listening ready, at the current speed
-    return this.queue.reduce((t, c) => t + (c.seconds * c.base) / this.host.speed, 0);
+    return [...this.queue, ...(this.ready?.lines || [])].reduce((t, c) => t + (c.seconds * c.base) / this.host.speed, 0);
   }
   async pump() {
     if (this.pumping || !this.active) return;
@@ -82,15 +100,15 @@ class FastEngine {
       while (gen === this.gen && this.cursor && (this.buffered < 25 || this.queue.length < 3) && this.queue.length < 60) {
         const pos = this.cursor;
         const s = await this.host.sentence(pos);
-        const base = baseFor(this.host.speed);
-        const wav = await this.call({ type: 'speak', text: s.say, base, tail: 0.14 / base });
+        const talk = baseFor(this.host.speed), squeeze = squeezeFor(this.host.speed);
+        const base = talk * squeeze; // how much faster than normal the finished sound is
+        const line = await this.call({ type: 'speak', text: s.say, base: talk, squeeze, tail: 0.25 / base });
+        const next = await this.host.after(pos);
         if (gen !== this.gen) break;
-        const pace = (wav.speech * base * 1000) / wav.totalMs;
+        const pace = (line.speech * base * 1000) / line.totalMs;
         this.pace = this.pace ? this.pace * 0.8 + pace * 0.2 : pace;
-        this.queue.push({ ...wav, pos, base, url: URL.createObjectURL(wav.blob) });
-        this.cursor = await this.host.after(pos);
-        if (gen !== this.gen) break;
-        this.prime();
+        this.queue.push({ ...line, pos, base });
+        this.cursor = next;
         if (!this.clip) this.advance();
       }
     } catch (e) {
@@ -99,47 +117,87 @@ class FastEngine {
     this.pumping = false;
     if (gen !== this.gen && this.active) this.pump();
   }
+  // Changing from one clip to the next costs about a tenth of a second, which adds up
+  // at high speed. So the sentences that are ready are joined into one longer clip.
+  join() {
+    const first = this.queue[0];
+    if (!first) return null;
+    const clip = { base: first.base, lines: [], seconds: 0 };
+    while (this.queue.length && this.queue[0].base === clip.base && (clip.seconds * clip.base) / this.host.speed < 8) {
+      const line = this.queue.shift();
+      clip.lines.push({ ...line, from: clip.seconds });
+      clip.seconds += line.pcm.length / line.rate;
+    }
+    clip.url = URL.createObjectURL(toWav(clip.lines.map((l) => l.pcm), first.rate));
+    return clip;
+  }
+  get spare() { return this.els[this.el === this.els[0] ? 1 : 0]; }
   prime() {
-    const el = this.els[this.el === this.els[0] ? 1 : 0], c = this.queue[0];
-    if (c && el.dataset.url !== c.url) { el.dataset.url = c.url; el.src = c.url; }
+    if (this.ready || !(this.ready = this.join())) return;
+    this.spare.src = this.ready.url;
+  }
+  unprime() {
+    if (!this.ready) return;
+    URL.revokeObjectURL(this.ready.url);
+    this.queue.unshift(...this.ready.lines);
+    this.ready = null;
   }
   advance() {
     if (this.clip) URL.revokeObjectURL(this.clip.url);
-    this.clip = this.queue.shift();
-    if (!this.clip) {
+    this.clip = null;
+    this.prime();
+    if (!this.ready) {
       if (this.cursor) { this.host.onWait(); this.pump(); } else if (this.active) { this.stop(); this.host.onEnd(); }
       return;
     }
-    const el = this.els[this.el === this.els[0] ? 1 : 0];
-    if (el.dataset.url !== this.clip.url) { el.dataset.url = this.clip.url; el.src = this.clip.url; }
-    this.el = el;
+    this.el = this.spare;
+    this.clip = this.ready;
+    this.ready = this.line = null;
     this.applySpeed();
-    this.host.onSentence(this.clip.pos);
+    this.follow();
     if (!this.paused) this.play();
-    this.prime();
     this.pump();
+  }
+  // Keeps the highlight on the sentence being heard, and lines up the next clip.
+  follow() {
+    if (!this.clip) return;
+    const t = this.el.currentTime;
+    const line = this.clip.lines.findLast((l) => l.from <= t + 0.01);
+    if (line !== this.line) { this.line = line; this.host.onSentence(line.pos); }
+    if ((this.clip.seconds - t) / this.el.playbackRate < 0.8) this.prime();
   }
   play() {
     this.el.play().catch((e) => { if (e.name === 'NotAllowedError') this.host.onBlocked(); });
   }
   applySpeed() {
     if (!this.clip) return;
-    this.el.defaultPlaybackRate = this.el.playbackRate = this.host.speed / this.clip.base;
+    this.el.defaultPlaybackRate = this.el.playbackRate = Math.min(4, this.host.speed / this.clip.base);
   }
-  setSpeed() { this.applySpeed(); this.pump(); }
+  setSpeed() {
+    this.applySpeed();
+    this.unprime();
+    // Sentences made for a very different speed would sound poor, so make those again.
+    const i = this.queue.findIndex((l) => this.host.speed / l.base > 4 || this.host.speed / l.base < 0.6);
+    if (i >= 0) {
+      this.cursor = this.queue[i].pos;
+      this.queue.length = i;
+      this.gen++;
+    }
+    this.pump();
+  }
   pause() { this.paused = true; this.el?.pause(); }
   resume() {
     this.paused = false;
     if (this.clip) this.play(); else this.pump();
   }
-  progress() { return this.clip ? Math.min(1, this.el.currentTime / this.clip.speech) : 0; }
+  progress() { return this.line ? Math.max(0, Math.min(1, (this.el.currentTime - this.line.from) / this.line.speech)) : 0; }
   stop() {
     this.gen++;
     this.active = this.paused = false;
     for (const el of this.els) el.pause();
-    for (const c of [this.clip, ...this.queue]) if (c) URL.revokeObjectURL(c.url);
+    for (const c of [this.clip, this.ready]) if (c) URL.revokeObjectURL(c.url);
     this.queue = [];
-    this.clip = null;
+    this.clip = this.ready = this.line = null;
   }
 }
 
