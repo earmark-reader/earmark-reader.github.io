@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earmark</title>
+<meta name="description" content="Opens a PDF and reads it aloud, up to 5 times normal speed.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#c9d6dc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c2a35" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="shelf">
+  <h1><span class="stroke">Earmark reads your PDFs aloud</span></h1>
+  <label id="drop" for="file">
+    <strong>Open a PDF</strong>
+    <span>Choose a file<span class="pointer-only">, or drop one anywhere on this page</span></span>
+  </label>
+  <input type="file" id="file" accept="application/pdf,.pdf" multiple>
+  <p id="shelf-msg" role="status"></p>
+  <ul id="books"></ul>
+  <p class="note">Your PDFs stay on this device and are never uploaded. To read one on your phone and your computer, open it on each.</p>
+</main>
+
+<section id="reader" hidden>
+  <header id="top">
+    <button id="back" class="plain" aria-label="Back to your PDFs"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div id="title"></div>
+    <form id="goto"><input id="page" inputmode="numeric" aria-label="Go to page" autocomplete="off"><span id="pages"></span></form>
+    <button id="toc-btn" class="plain" aria-label="Chapters" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button id="night" class="plain" aria-label="Dark pages" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+  </header>
+
+  <div id="scroll" tabindex="-1"><div id="sheets"></div></div>
+  <button id="follow" hidden>Back to the reading spot</button>
+
+  <footer id="deck">
+    <p id="status" role="status"></p>
+    <div id="keys">
+      <button id="voice-btn" class="plain" aria-label="Choose a voice"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+      <button id="prev" class="plain" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path class="i-play" d="M8 5l11 7-11 7z"/><path class="i-pause" d="M8 5v14M16 5v14"/></svg></button>
+      <button id="next" class="plain" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></svg></button>
+      <output id="rate" for="speed">1×</output>
+    </div>
+    <div id="ruler">
+      <div id="ticks" aria-hidden="true"></div>
+      <input type="range" id="speed" min="0.5" max="5" step="0.05" value="1" aria-label="Reading speed">
+      <div id="marks"></div>
+    </div>
+  </footer>
+</section>
+
+<dialog id="voices" aria-labelledby="voices-h">
+  <form method="dialog">
+    <h2 id="voices-h">Choose a voice</h2>
+    <h3>Fast voices</h3>
+    <p>These reach the full 5×. Each one downloads once (about 80 MB, so use Wi-Fi), then works offline.</p>
+    <div id="fast"></div>
+    <h3>This device’s voices</h3>
+    <p>Nothing to download, and they cover other languages. Many stop getting faster around 2× or 3×.</p>
+    <select id="device" aria-label="This device’s voices"></select>
+    <div class="row"><button value="cancel" class="plain" formnovalidate>Cancel</button><button value="ok" class="solid">Use this voice</button></div>
+  </form>
+</dialog>
+
+<dialog id="toc" aria-labelledby="toc-h">
+  <form method="dialog"><h2 id="toc-h">Chapters</h2><button class="plain" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <ol id="toc-list"></ol>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
