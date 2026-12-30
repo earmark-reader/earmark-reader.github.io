@@ -467,37 +467,52 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 /* ---------- Speed ---------- */
 
-const SLOWEST = 0.5, FASTEST = 10;
-const along = (v) => ((v - SLOWEST) / (FASTEST - SLOWEST)) * 100 + '%';
+const SLOWEST = 0.5, FASTEST = 20;
+// Each doubling of speed takes the same length of ruler, so everyday speeds get the most room.
+const along = (v) => Math.log(v / SLOWEST) / Math.log(FASTEST / SLOWEST);
 const trim = (n) => String(+n.toFixed(2));
-for (let v = 1; v <= FASTEST; v++) {
+for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20]) {
+  const i = document.createElement('i');
+  i.style.left = along(v) * 100 + '%';
+  $('ticks').append(i);
+}
+for (const v of [1, 2, 3, 5, 10, 20]) {
   const b = document.createElement('button');
   b.textContent = v + '×';
-  b.style.left = along(v);
+  b.style.left = along(v) * 100 + '%';
   b.dataset.v = v;
   b.setAttribute('aria-label', `${v} times speed`);
   b.onclick = () => setSpeed(v);
   $('marks').append(b);
 }
 function setSpeed(v) {
-  settings.speed = Math.max(SLOWEST, Math.min(FASTEST, Math.round(v * 20) / 20));
-  $('speed').value = settings.speed;
+  const grain = v < 5 ? 20 : v < 10 ? 10 : 2; // steps of 0.05, then 0.1, then 0.5
+  settings.speed = Math.max(SLOWEST, Math.min(FASTEST, Math.round(v * grain) / grain));
+  $('speed').value = along(settings.speed);
   $('speed').setAttribute('aria-valuetext', `${trim(settings.speed)} times`);
   $('rate').textContent = trim(settings.speed) + '×';
-  $('ruler').style.setProperty('--p', along(settings.speed));
+  $('ruler').style.setProperty('--p', along(settings.speed) * 100 + '%');
   for (const b of $('marks').children) b.setAttribute('aria-pressed', +b.dataset.v === settings.speed);
   saveSettings();
   if (player.on) player.engine.setSpeed();
 }
-$('speed').oninput = (e) => setSpeed(+e.target.value);
+const nudge = (way) => {
+  const v = settings.speed + way * 0.01; // looks just past the current speed, so steps match both ways
+  setSpeed(settings.speed + way * (v < 5 ? 0.25 : v < 10 ? 0.5 : 1));
+};
+$('speed').oninput = (e) => setSpeed(SLOWEST * (FASTEST / SLOWEST) ** e.target.value);
+$('speed').onkeydown = (e) => {
+  const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (way) { nudge(way); e.preventDefault(); }
+};
 
 addEventListener('keydown', (e) => {
   if (!book || document.querySelector('dialog[open]') || e.target.matches('#page,select') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && !e.target.matches('button')) player.toggle();
   else if (e.key === 'ArrowLeft' && e.target !== $('speed')) player.step(-1);
   else if (e.key === 'ArrowRight' && e.target !== $('speed')) player.step(1);
-  else if (e.key === '+' || e.key === '=') setSpeed(settings.speed + 0.25);
-  else if (e.key === '-') setSpeed(settings.speed - 0.25);
+  else if (e.key === '+' || e.key === '=') nudge(1);
+  else if (e.key === '-') nudge(-1);
   else return;
   e.preventDefault();
 });
@@ -591,7 +606,7 @@ setSpeed(settings.speed);
 setNight(settings.night);
 drawShelf().catch(() => ($('shelf-msg').textContent = 'This browser is blocking storage, often because of a private window. Open Earmark in a normal window.'));
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // The first visit loads before the helper is in place, so refresh once to let
   // the voice use every core. Skipped if a PDF is already being opened.
   navigator.serviceWorker.ready.then(() => {

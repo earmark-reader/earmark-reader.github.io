@@ -8,7 +8,7 @@ const CACHE = 'earmark-voices-v1';
 
 ort.env.wasm.wasmPaths = VENDOR;
 ort.env.wasm.numThreads = self.crossOriginIsolated
-  ? Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1))
+  ? +new URL(self.location.href).searchParams.get('threads') || Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1))
   : 1;
 
 let phonemizerFiles, session, config, loadedVoice;
