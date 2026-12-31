@@ -70,6 +70,9 @@ body.dragging #drop{outline:4px dashed var(--ink);outline-offset:6px}
 #deck{background:var(--panel);padding:.35rem 1rem max(.8rem,env(safe-area-inset-bottom));z-index:2}
 #deck>*{max-width:46rem;margin-inline:auto}
 #status{margin-block:0;text-align:center;color:var(--soft);font-size:.95rem;min-height:1.45rem;line-height:1.45rem}
+#limit{display:block;width:100%;min-height:44px;padding:.3rem .8rem;margin-bottom:.4rem;border-radius:8px;background:var(--marker);color:#14202b;font-size:1rem;line-height:1.35}
+#limit[hidden]{display:none}
+#limit u{font-weight:700}
 #keys{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:.4rem}
 #voice-btn{justify-self:start}
 #play{width:60px;height:60px;border-radius:50%;background:var(--pen);color:var(--on-pen);display:grid;place-items:center}
@@ -91,7 +94,7 @@ body.dragging #drop{outline:4px dashed var(--ink);outline-offset:6px}
 @media (min-width:52rem){
   #deck{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:2rem;align-items:center;padding-inline:1.5rem}
   #deck>*{margin-inline:0;max-width:none}
-  #status{grid-column:1/-1}
+  #status,#limit{grid-column:1/-1}
   #rate{min-width:5.4rem;text-align:right}
 }
 

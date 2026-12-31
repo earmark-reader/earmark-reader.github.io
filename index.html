@@ -42,6 +42,7 @@
 
   <footer id="deck">
     <p id="status" role="status"></p>
+    <button id="limit" hidden>This device voice stops speeding up at around 3×. <u>Pick a fast voice</u></button>
     <div id="keys">
       <button id="voice-btn" class="plain" aria-label="Choose a voice"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
       <button id="prev" class="plain" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
@@ -64,7 +65,7 @@
     <p>These go up to 20× if your device can keep up. Each one downloads once (about 80 MB, so use Wi-Fi), then works offline.</p>
     <div id="fast"></div>
     <h3>This device’s voices</h3>
-    <p>Nothing to download, and they cover other languages. Many stop getting faster around 2× or 3×.</p>
+    <p>Nothing to download, and they cover other languages. They stop getting faster at around 3×, even if you set a higher speed.</p>
     <select id="device" aria-label="This device’s voices"></select>
     <div class="row"><button value="cancel" class="plain" formnovalidate>Cancel</button><button value="ok" class="solid">Use this voice</button></div>
   </form>

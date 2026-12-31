@@ -485,6 +485,8 @@ for (const v of [1, 2, 3, 5, 10, 20]) {
   b.onclick = () => setSpeed(v);
   $('marks').append(b);
 }
+// Device voices ignore high speeds without saying so, so say it for them.
+function showLimit() { $('limit').hidden = !(settings.voice?.startsWith('device:') && settings.speed > 3); }
 function setSpeed(v) {
   const grain = v < 5 ? 20 : v < 10 ? 10 : 2; // steps of 0.05, then 0.1, then 0.5
   settings.speed = Math.max(SLOWEST, Math.min(FASTEST, Math.round(v * grain) / grain));
@@ -494,6 +496,7 @@ function setSpeed(v) {
   $('ruler').style.setProperty('--p', along(settings.speed) * 100 + '%');
   for (const b of $('marks').children) b.setAttribute('aria-pressed', +b.dataset.v === settings.speed);
   saveSettings();
+  showLimit();
   if (player.on) player.engine.setSpeed();
 }
 const nudge = (way) => {
@@ -544,6 +547,11 @@ function chooseVoice() {
   $('voices').showModal();
 }
 $('voice-btn').onclick = chooseVoice;
+$('limit').onclick = () => {
+  chooseVoice();
+  $('device').value = '';
+  radios[0].checked = true;
+};
 $('device').onchange = () => { if ($('device').value) radios.forEach((r) => (r.checked = false)); };
 radios.forEach((r) => (r.onchange = () => ($('device').value = '')));
 // Handled on the tap itself, because phones only let a tap start sound.
@@ -553,6 +561,7 @@ document.querySelector('#voices .solid').onclick = () => {
   const first = !settings.voice, was = player.playing;
   settings.voice = v;
   saveSettings();
+  showLimit();
   if (player.on) player.stop();
   if (first || was) player.play();
 };

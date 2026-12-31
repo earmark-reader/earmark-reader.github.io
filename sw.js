@@ -2,7 +2,7 @@
 // voice use several processor cores (GitHub Pages can't send them itself).
 // Change the version whenever a file changes. A new version is fetched as a complete
 // set and takes over once the app is closed, so files from two versions never mix.
-const CACHE = 'earmark-app-v6';
+const CACHE = 'earmark-app-v7';
 const SHELL = ['./', 'style.css', 'app.js', 'text.js', 'speech.js', 'voice-worker.js', 'manifest.webmanifest',
   'vendor/pdf/pdf.min.mjs', 'vendor/pdf/pdf.worker.min.mjs', 'vendor/ort.wasm.min.mjs', 'vendor/ort-wasm-simd-threaded.mjs', 'vendor/piper_phonemize.mjs'];
 self.addEventListener('install', (e) => {
